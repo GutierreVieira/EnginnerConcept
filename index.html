@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Piloto 5: Motor de Conceito</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #ec4899; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        [x-cloak] { display: none !important; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-100" x-data="conceptEngine()">
+    <div class="container mx-auto max-w-3xl p-4 min-h-screen flex items-center">
+        <div class="w-full bg-white rounded-2xl shadow-xl p-6 md:p-8 space-y-6">
+            <div class="text-center">
+                <h1 class="text-3xl font-bold text-gray-900">Piloto 5: Motor de Conceito</h1>
+                <p class="text-gray-500 mt-2">Gere simultaneamente a história e a imagem de um conceito.</p>
+            </div>
+
+            <div class="space-y-2">
+                <label for="apiKeyInput" class="block text-lg font-semibold text-gray-700">Chave de API do Google AI:</label>
+                <input type="password" id="apiKeyInput" x-model="apiKey" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500" placeholder="Cole a sua chave de API aqui...">
+            </div>
+
+            <div class="space-y-2">
+                <label for="promptInput" class="block text-lg font-semibold text-gray-700">O seu Conceito:</label>
+                <input type="text" id="promptInput" x-model="userInput" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500" placeholder="Ex: um robô solitário num jardim zen">
+            </div>
+
+            <button @click="generateConcept" :disabled="isLoading" class="w-full bg-pink-600 text-white font-bold py-4 px-6 rounded-lg text-lg hover:bg-pink-700 transition-all duration-300 flex items-center justify-center space-x-2" :class="{'opacity-50 cursor-not-allowed': isLoading}">
+                <i class="fas fa-meteor"></i>
+                <span x-text="isLoading ? 'A materializar o conceito...' : 'Gerar Conceito'"></span>
+            </button>
+
+            <div id="results" class="space-y-4 pt-4 border-t" x-show="isLoading || errorMessage || (story && imageUrl)">
+                <div x-show="isLoading" class="flex flex-col items-center justify-center space-y-2">
+                    <div class="loader"></div>
+                    <p class="text-gray-500" x-text="statusText"></p>
+                </div>
+                <div x-show="errorMessage" class="p-4 bg-red-100 text-red-700 border border-red-300 rounded-lg fade-in" x-text="errorMessage"></div>
+                
+                <!-- Resultado do Conceito -->
+                <div x-show="story && imageUrl" class="fade-in bg-gray-50 p-4 rounded-lg border">
+                    <h2 class="text-2xl font-bold mb-4" x-text="userInput"></h2>
+                    <img :src="imageUrl" class="w-full rounded-lg shadow-md mb-4" alt="Imagem gerada do conceito">
+                    <h3 class="text-xl font-semibold mt-4">A História</h3>
+                    <p class="text-gray-700 mt-2 whitespace-pre-wrap" x-text="story"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="//unpkg.com/alpinejs" defer></script>
+    <script>
+        function conceptEngine() {
+            return {
+                apiKey: '',
+                userInput: '',
+                isLoading: false,
+                statusText: '',
+                story: null,
+                imageUrl: null,
+                errorMessage: '',
+
+                async generateConcept() {
+                    if (!this.apiKey) {
+                        this.errorMessage = 'Por favor, insira a sua chave de API.';
+                        return;
+                    }
+                    if (!this.userInput) {
+                        this.errorMessage = 'Por favor, insira um conceito.';
+                        return;
+                    }
+
+                    this.isLoading = true;
+                    this.story = null;
+                    this.imageUrl = null;
+                    this.errorMessage = '';
+                    this.statusText = 'A gerar texto e imagem em paralelo...';
+                    
+                    try {
+                        const [storyResult, imageResult] = await Promise.all([
+                            this.generateStory(),
+                            this.generateImage()
+                        ]);
+
+                        this.story = storyResult;
+                        this.imageUrl = imageResult;
+
+                    } catch (error) {
+                        this.errorMessage = `Falha na geração: ${error.message}`;
+                    } finally {
+                        this.isLoading = false;
+                    }
+                },
+
+                async generateStory() {
+                    this.statusText = 'A escrever a história...';
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${this.apiKey}`;
+                    const payload = {
+                        contents: [{
+                            parts: [{ text: `Escreva uma micro-história ou um poema (máximo 100 palavras) sobre: "${this.userInput}"` }]
+                        }]
+                    };
+                    
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error('Falha ao gerar a história.');
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+                },
+
+                async generateImage() {
+                    this.statusText = 'A pintar a imagem...';
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${this.apiKey}`;
+                    const payload = {
+                        instances: { prompt: `Uma imagem cinematográfica de alta qualidade de: "${this.userInput}"` },
+                        parameters: { "sampleCount": 1 }
+                    };
+                    
+                    const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error('Falha ao gerar a imagem.');
+                    const data = await response.json();
+                    if (data.predictions && data.predictions.length > 0) {
+                        return `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+                    }
+                    throw new Error('Nenhuma imagem foi retornada.');
+                }
+            };
+        }
+    </script>
+</body>
+</html>
+
